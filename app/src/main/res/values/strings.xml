@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ma</string>
+    <string name="guard_label">Ma guard</string>
+    <string name="guard_description">Ma watches which app is open, and the address shown in your browser, so it can rest the apps and sites you chose. It also notices when a store shows an app you decided to keep out. Nothing it sees is stored or sent anywhere.</string>
+    <string name="channel_shield">Site shield</string>
+    <string name="channel_path">Path: seals and evening check-in</string>
+    <string name="shield_notice_title">The shield is awake</string>
+    <string name="shield_notice_text">Closed sites stay closed. Nothing leaves your phone.</string>
+    <string name="channel_guard">Guard</string>
+</resources>

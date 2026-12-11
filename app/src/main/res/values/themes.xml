@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="washi">#F4F1EA</color>
+    <color name="yoru">#171615</color>
+    <color name="aitetsu">#2E4A62</color>
+    <style name="Theme.Ma" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/washi</item>
+        <item name="android:colorAccent">@color/aitetsu</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
