@@ -4,7 +4,13 @@ package dev.ma.app.guard
 sealed interface Block {
     val allowanceKey: String
 
-    data class App(val pkg: String, val label: String, val lock: dev.ma.app.data.AppLock = dev.ma.app.data.AppLock.REST) : Block {
+    data class App(
+        val pkg: String,
+        val label: String,
+        val lock: dev.ma.app.data.AppLock = dev.ma.app.data.AppLock.REST,
+        /** When a timed lock ends, or 0. */
+        val endsAt: Long = 0,
+    ) : Block {
         override val allowanceKey get() = "app:$pkg"
     }
 

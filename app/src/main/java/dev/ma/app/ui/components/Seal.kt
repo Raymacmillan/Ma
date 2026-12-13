@@ -182,6 +182,21 @@ fun firmText(until: Long): String {
     return if (sameDay) time else java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault()).format(Date(until)) + " " + time
 }
 
+/** When a timed lock ends: "18:40" today, "Thu 18:40" this week, "20 Dec" further on. */
+fun untilText(at: Long, now: Long = System.currentTimeMillis()): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val then = java.time.Instant.ofEpochMilli(at).atZone(zone)
+    val days = java.time.temporal.ChronoUnit.DAYS.between(java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), then.toLocalDate())
+    val locale = java.util.Locale.getDefault()
+    val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at))
+    return when {
+        days <= 0 -> time
+        then.hour == 0 && then.minute == 0 -> then.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", locale))
+        days < 7 -> then.format(java.time.format.DateTimeFormatter.ofPattern("EEE", locale)) + " " + time
+        else -> then.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", locale))
+    }
+}
+
 @Composable
 fun VerticalGap(height: Int) = Spacer(Modifier.height(height.dp))
 

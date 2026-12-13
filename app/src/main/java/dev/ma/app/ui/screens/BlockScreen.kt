@@ -145,6 +145,11 @@ private fun Rest(block: Block, verse: Verse, way: Way, firmUntil: Long, onLeave:
             Text(title, style = MaterialTheme.typography.headlineMedium, color = c.onBackground)
             Spacer(Modifier.height(8.dp))
             Text(line, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant)
+            if (block is Block.App && block.endsAt > 0L) {
+                Spacer(Modifier.height(6.dp))
+                Text("Free again ${dev.ma.app.ui.components.untilText(block.endsAt)}.",
+                    style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            }
             if (firmUntil > 0L) {
                 Spacer(Modifier.height(6.dp))
                 Text("Holding firm until ${dev.ma.app.ui.components.firmText(firmUntil)}.",

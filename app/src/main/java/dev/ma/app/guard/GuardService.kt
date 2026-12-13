@@ -38,6 +38,8 @@ class GuardService : AccessibilityService() {
     private var foreground: String? = null
     private var lastInspect = 0L
     private var lastTurn = 0L
+    private var firmUntil = 0L
+    private val wake = Runnable { freeEnded() }
     private var keyboards: Set<String> = emptySet()
 
     override fun onServiceConnected() {
@@ -53,6 +55,9 @@ class GuardService : AccessibilityService() {
             IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") },
             ContextCompat.RECEIVER_EXPORTED,
         )
+        scope.launch { g.settings.flow.map { it.firmUntil }.distinctUntilChanged().collect { firmUntil = it; freeEnded() } }
+        // Wake when the next timed lock ends, so an app open at that moment is let go.
+        scope.launch { g.rules.appEnds.collect { freeEnded() } }
         // A rule added while its app is open takes effect at once.
         scope.launch { g.rules.blockedPackages.drop(1).collect { foreground?.let(::evaluate) } }
         // A lock made stricter takes back any minutes already given to that app.
@@ -109,12 +114,15 @@ class GuardService : AccessibilityService() {
             return
         }
         val closed = g.rules.lockOf(pkg) == dev.ma.app.data.AppLock.CLOSED
-        if (pkg in g.rules.blockedPackages.value && (closed || !allowed("app:$pkg"))) {
-            overlay.show(Block.App(pkg, g.apps.label(pkg), g.rules.lockOf(pkg)))
+        val ended = ended(pkg)
+        if (ended) freeEnded()
+        if (pkg in g.rules.blockedPackages.value && !ended && (closed || !allowed("app:$pkg"))) {
+            overlay.show(Block.App(pkg, g.apps.label(pkg), g.rules.lockOf(pkg), g.rules.endOf(pkg)))
             return
         }
         when (val r = overlay.reason) {
-            is Block.App -> if (r.pkg != pkg) overlay.hide()
+            // Reaching here means this app is no longer closed: a timed lock ended, or it was freed.
+            is Block.App -> overlay.hide()
             is Block.Site -> if (r.browser != pkg) overlay.hide()
             is Block.Install -> if (r.installer != pkg) overlay.hide()
             is Block.Veiled -> if (r.where != pkg) overlay.hide()
@@ -147,6 +155,30 @@ class GuardService : AccessibilityService() {
         lastTurn = SystemClock.uptimeMillis()
         performGlobalAction(GLOBAL_ACTION_BACK)
         main.post { runCatching { Toast.makeText(this, "Not this one.", Toast.LENGTH_SHORT).show() } }
+    }
+
+    /** A timed lock whose day has come. Holding firm keeps it shut a little longer. */
+    private fun ended(pkg: String): Boolean {
+        val end = g.rules.endOf(pkg)
+        val now = System.currentTimeMillis()
+        return end in 1..now && now >= firmUntil
+    }
+
+    private fun freeEnded() {
+        if (!::g.isInitialized) return
+        g.scope.launch {
+            if (g.rules.freeEnded(System.currentTimeMillis(), firmUntil) > 0) {
+                main.post { foreground?.let(::evaluate) }
+            }
+        }
+        // Long locks are checked again every few hours, so a far date is never missed.
+        main.removeCallbacks(wake)
+        val now = System.currentTimeMillis()
+        val ends = g.rules.appEnds.value.values
+        // An end held back by holding firm comes due when the hold lets go.
+        val held = if (firmUntil > now && ends.any { it <= now }) listOf(firmUntil) else emptyList()
+        val next = (ends.filter { it > now } + held).minOrNull() ?: return
+        main.postDelayed(wake, (next - now + 1_000).coerceAtMost(6 * 3_600_000L))
     }
 
     private fun allowed(key: String): Boolean {

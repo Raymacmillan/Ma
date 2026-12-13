@@ -52,7 +52,7 @@ class Graph(app: Application) {
     val db: MaDatabase = Room.databaseBuilder(app, MaDatabase::class.java, "ma.db")
         // Version 1 only ever held a few test rules; later versions migrate properly.
         .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1)
-        .addMigrations(dev.ma.app.data.MIGRATION_2_3, dev.ma.app.data.MIGRATION_3_4)
+        .addMigrations(dev.ma.app.data.MIGRATION_2_3, dev.ma.app.data.MIGRATION_3_4, dev.ma.app.data.MIGRATION_4_5)
         .build()
     val settings = SettingsStore(app)
     val rules = Rules(db.dao(), settings, scope, Veil(app.noBackupFilesDir.resolve("veil.key")))

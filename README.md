@@ -19,6 +19,7 @@ The pause between things. A quiet blocker for apps, sites and installs, made on 
 - **Seal** (`security/PinVault.kt`): PBKDF2-HMAC-SHA256, 210,000 rounds, random salt, hash encrypted with an Android Keystore key. Five free tries, then growing pauses. If the PIN is lost, "Ask for the key" opens the seal after 6, 24 or 72 hours.
 - **Veil** (`data/Veil.kt`): explicit apps, sites and installs can be blocked without ever being shown again. Only an HMAC-SHA256 fingerprint is stored (random key in the no-backup folder), so no list can reveal them. The block screen says only "Not here." and offers no way through. Lift a veil in Seal by typing the exact name.
 - **App locks**: hold an app in Apps to choose several, then give them all one lock: Resting (pause, or the seal), My PIN (a PIN you know), Unknown PIN (drawn by Ma, shown once to hand to someone, or never), Closed (no way through), or Veiled. The two app PINs live in their own slots (`security/PinVault.kt`, `PinSlot`), each with its own wrong-try pauses, and never open Ma itself. Stricter is free; loosening or freeing asks for the seal.
+- **Timed locks**: any lock (Resting, My PIN, Unknown PIN, Closed) can last for good or end after 1 day, 1 week, 2 weeks, 1 month or on a chosen date, then the apps are free again. Ending one sooner asks for the seal; a lock that ends while holding firm waits for the hold to end.
 - **Hold firm** (Seal tab): a promise with a clock, 1 hour to 3 days. Until it ends nothing opens: block screens show no way through, every seal-guarded change is refused, the lost-PIN key waits, and open allowances end at once. It can be lengthened, never shortened (`PinVault.holdFirm`).
 - **Guard watch**: if the accessibility guard is switched off (HyperOS sometimes does this itself), a notification says so (`guard/GuardWatch.kt`), checked when the guard stops, at boot and with each Path alarm.
 - **A quiet web**: sends the shield's DNS questions to Cloudflare's family resolver (1.1.1.3), which answers 0.0.0.0 for adult and malware domains. Looking up a site first asks that resolver; if it is flagged, Ma veils it at once and shows only "Closed, and out of sight." Nothing about it is fetched, named or described.
@@ -30,7 +31,7 @@ The pause between things. A quiet blocker for apps, sites and installs, made on 
 
 ## Install on the phone
 
-1. Send `Ma-1.5.apk` to yourself on WhatsApp **as a Document** (or Telegram, or Google Drive).
+1. Send `Ma-1.6.apk` to yourself on WhatsApp **as a Document** (or Telegram, or Google Drive).
 2. Tap it on the phone, allow "install unknown apps" for WhatsApp, then Install. If Play Protect warns, choose More details, Install anyway.
 3. Open Ma and follow the setup checklist. For the Accessibility switch, if it is grey: Settings, Apps, Ma, the three dots at the top, **Allow restricted settings**.
 

@@ -116,7 +116,7 @@ class ScreensPreviewTest {
 
     @Test fun choosePanel() = shot("apps_choose_washi", ThemeMode.LIGHT) {
         Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
-            dev.ma.app.ui.screens.ChoosePanel(3, anyResting = true, sealed = false, onApply = {}, onFree = {}, onCancel = {})
+            dev.ma.app.ui.screens.ChoosePanel(3, anyResting = true, sealed = false, onApply = { _, _ -> }, onFree = {}, onCancel = {})
         }
     }
 
@@ -161,5 +161,11 @@ class ScreensPreviewTest {
             androidx.compose.foundation.layout.Spacer(Modifier.padding(12.dp))
             dev.ma.app.ui.screens.path.MonthRecord(record) { _, _ -> }
         }
+    }
+
+    @Test fun blockTimed() = shot("block_timed_washi", ThemeMode.LIGHT) {
+        BlockScreen(Block.App("x", "Instagram", dev.ma.app.data.AppLock.CLOSED,
+            endsAt = java.time.LocalDate.now().plusDays(9).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()),
+            Verses.all[2], hasPin = true, vault = g.vault, onLeave = {}, onAllow = {})
     }
 }

@@ -31,6 +31,20 @@ class Rules(private val dao: BlockDao, settings: SettingsStore, scope: Coroutine
 
     fun lockOf(pkg: String): AppLock = appLocks.value[pkg] ?: AppLock.REST
 
+    /** When each timed lock ends. Apps locked for good are not in it. */
+    val appEnds: StateFlow<Map<String, Long>> =
+        apps.map { list -> list.filter { it.endsAt > 0 }.associate { it.packageName to it.endsAt } }
+            .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    fun endOf(pkg: String): Long = appEnds.value[pkg] ?: 0L
+
+    /**
+     * Frees every app whose time is up. While holding firm nothing is freed:
+     * the hold ends first, then the timed locks it covered.
+     */
+    suspend fun freeEnded(now: Long, firmUntil: Long): Int =
+        if (now < firmUntil) 0 else dao.deleteEndedApps(now)
+
     /** Every domain the shield refuses: the user's sites, their companions, and DNS bypass resolvers. */
     val blockedDomains: StateFlow<Set<String>> =
         combine(sites, settings.flow) { list, s ->
@@ -120,10 +134,11 @@ class Rules(private val dao: BlockDao, settings: SettingsStore, scope: Coroutine
     suspend fun unblockApp(pkg: String) = dao.deleteApp(pkg)
 
     /** Rests every app in [apps] (package to label) under one [lock], keeping when each was first added. */
-    suspend fun lockApps(apps: Map<String, String>, lock: AppLock) {
+    /** Locks [apps] with [lock], until [endsAt], or for good when it is 0. */
+    suspend fun lockApps(apps: Map<String, String>, lock: AppLock, endsAt: Long = 0) {
         val known = this.apps.value.associateBy { it.packageName }
         dao.upsertApps(apps.map { (pkg, label) ->
-            known[pkg]?.copy(lock = lock.name) ?: BlockedApp(pkg, label, lock = lock.name)
+            known[pkg]?.copy(lock = lock.name, endsAt = endsAt) ?: BlockedApp(pkg, label, lock = lock.name, endsAt = endsAt)
         })
     }
 

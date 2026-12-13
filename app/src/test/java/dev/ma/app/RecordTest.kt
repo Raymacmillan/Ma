@@ -59,4 +59,14 @@ class RecordTest {
         assertFalse(Installers.names(listOf("tiktoker studio"), "tiktok"))
         assertFalse(Installers.names(listOf("x-ray scanner"), ""))
     }
+
+    @Test fun timedLocksEndWhenPromised() {
+        val now = 1_000_000_000_000L
+        assertEquals(0L, dev.ma.app.ui.screens.Span.FOR_GOOD.endsAt(now, null))
+        assertEquals(now + 7 * 86_400_000L, dev.ma.app.ui.screens.Span.WEEK.endsAt(now, null))
+        val day = LocalDate.of(2027, 1, 4)
+        val at = dev.ma.app.ui.screens.Span.DATE.endsAt(now, day)
+        assertEquals(day, java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+        assertEquals(0L, dev.ma.app.ui.screens.Span.DATE.endsAt(now, null))
+    }
 }

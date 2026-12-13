@@ -72,6 +72,7 @@ import dev.ma.app.ui.components.QuietField
 import dev.ma.app.ui.components.ScreenHeader
 import dev.ma.app.ui.components.SealGate
 import dev.ma.app.ui.components.Stone
+import dev.ma.app.ui.components.untilText
 import kotlinx.coroutines.launch
 
 /** What a group of chosen apps can be given: one of the locks, or the veil. */
@@ -90,6 +91,7 @@ fun AppsScreen(seal: SealGate, guardOn: Boolean, onOpenSetup: () -> Unit) {
     val installed by g.apps.list.collectAsStateWithLifecycle()
     val blocked by g.rules.blockedPackages.collectAsStateWithLifecycle()
     val locks by g.rules.appLocks.collectAsStateWithLifecycle()
+    val ends by g.rules.appEnds.collectAsStateWithLifecycle()
     val veiled by g.rules.veiled.collectAsStateWithLifecycle()
     val settings by g.settings.flow.collectAsStateWithLifecycle(Settings())
     var query by rememberSaveable { mutableStateOf("") }
@@ -98,7 +100,10 @@ fun AppsScreen(seal: SealGate, guardOn: Boolean, onOpenSetup: () -> Unit) {
     var pinFor by remember { mutableStateOf<Pair<PinSlot, () -> Unit>?>(null) }
     val choosing = chosen.isNotEmpty()
 
-    LaunchedEffect(Unit) { g.apps.refresh() }
+    LaunchedEffect(Unit) {
+        g.rules.freeEnded(System.currentTimeMillis(), g.settings.current().firmUntil)
+        g.apps.refresh()
+    }
     BackHandler(enabled = choosing) { chosen = emptySet() }
 
     // Order is fixed when the screen opens, so rows do not jump under your finger.
@@ -113,7 +118,7 @@ fun AppsScreen(seal: SealGate, guardOn: Boolean, onOpenSetup: () -> Unit) {
             .sortedWith(compareByDescending<AppEntry> { it.packageName in order.orEmpty() }.thenBy { it.label.lowercase() })
     }
 
-    fun apply(choice: Choice) {
+    fun apply(choice: Choice, endsAt: Long) {
         val pkgs = chosen
         val labels = installed.orEmpty().filter { it.packageName in pkgs }.associate { it.packageName to it.label }
         val lock = choice.lock
@@ -121,7 +126,7 @@ fun AppsScreen(seal: SealGate, guardOn: Boolean, onOpenSetup: () -> Unit) {
             scope.launch { g.rules.veilApps(pkgs); chosen = emptySet() }
             return
         }
-        val act = { scope.launch { g.rules.lockApps(labels, lock); chosen = emptySet() }; Unit }
+        val act = { scope.launch { g.rules.lockApps(labels, lock, endsAt); chosen = emptySet() }; Unit }
         val missing = when {
             lock == AppLock.KNOWN && !settings.knownPinSet -> PinSlot.KNOWN
             lock == AppLock.HIDDEN && !settings.hiddenPinSet -> PinSlot.HIDDEN
@@ -129,14 +134,18 @@ fun AppsScreen(seal: SealGate, guardOn: Boolean, onOpenSetup: () -> Unit) {
         }
         val go = { if (missing != null) pinFor = missing to act else act() }
         // A stricter lock is always free. Loosening one asks for the seal.
-        val loosening = pkgs.any { it in blocked && (locks[it] ?: AppLock.REST).ordinal > lock.ordinal }
+        // So is giving a lock an end, or an earlier one, than it had.
+        val loosening = pkgs.any {
+            val end = ends[it] ?: 0L
+            it in blocked && ((locks[it] ?: AppLock.REST).ordinal > lock.ordinal || (endsAt > 0 && (end == 0L || endsAt < end)))
+        }
         if (loosening) seal.guard(go) else go()
     }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = if (choosing) 340.dp else 0.dp),
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = if (choosing) 500.dp else 0.dp),
         ) {
             item {
                 val veiledApps = veiled[dev.ma.app.data.Veil.APP]?.size ?: 0
@@ -160,7 +169,7 @@ fun AppsScreen(seal: SealGate, guardOn: Boolean, onOpenSetup: () -> Unit) {
                 val pkg = app.packageName
                 val on = pkg in blocked
                 AppRow(
-                    app, on, if (on) locks[pkg] ?: AppLock.REST else null, g.apps,
+                    app, on, if (on) locks[pkg] ?: AppLock.REST else null, ends[pkg] ?: 0L, g.apps,
                     choosing = choosing, chosen = pkg in chosen,
                     onHold = { chosen = chosen + pkg },
                 ) {
@@ -174,7 +183,7 @@ fun AppsScreen(seal: SealGate, guardOn: Boolean, onOpenSetup: () -> Unit) {
             item {
                 Text(
                     "Tap an app to rest it. Hold one to choose several, then lock them with your PIN, " +
-                        "with a PIN you do not know, or close them completely.",
+                        "with a PIN you do not know, or close them completely, for good or until a day you choose.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                     modifier = Modifier.padding(top = 16.dp),
@@ -208,9 +217,13 @@ fun AppsScreen(seal: SealGate, guardOn: Boolean, onOpenSetup: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ChoosePanel(count: Int, anyResting: Boolean, sealed: Boolean, onApply: (Choice) -> Unit, onFree: () -> Unit, onCancel: () -> Unit) {
+internal fun ChoosePanel(count: Int, anyResting: Boolean, sealed: Boolean, onApply: (Choice, Long) -> Unit, onFree: () -> Unit, onCancel: () -> Unit) {
     val c = MaterialTheme.colorScheme
     var pick by remember { mutableStateOf(Choice.KNOWN) }
+    var span by remember { mutableStateOf(Span.FOR_GOOD) }
+    var date by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    val endsAt = if (pick == Choice.VEIL) 0L else span.endsAt(System.currentTimeMillis(), date)
     Column(
         Modifier
             .fillMaxWidth()
@@ -230,6 +243,22 @@ internal fun ChoosePanel(count: Int, anyResting: Boolean, sealed: Boolean, onApp
             Text("Set a seal too, or this can be undone here in a moment.",
                 style = MaterialTheme.typography.bodySmall, color = c.tertiary, modifier = Modifier.padding(top = 4.dp))
         }
+        if (pick != Choice.VEIL) {
+            Spacer(Modifier.height(14.dp))
+            Text("How long", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Span.entries.forEach { sp ->
+                    val label = if (sp == Span.DATE && date != null) untilText(sp.endsAt(0, date)) else sp.label
+                    Chip(label, span == sp, { if (sp == Span.DATE) picking = true else span = sp })
+                }
+            }
+            Text(
+                if (endsAt > 0) "Free again ${untilText(endsAt)}. Ending it sooner asks for the seal."
+                else "Until you free them yourself.",
+                style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
+            )
+        }
         Spacer(Modifier.height(16.dp))
         PillButton(
             when (pick) {
@@ -239,12 +268,55 @@ internal fun ChoosePanel(count: Int, anyResting: Boolean, sealed: Boolean, onApp
                 Choice.CLOSED -> "Close them"
                 Choice.VEIL -> "Veil them"
             },
-            { onApply(pick) }, Modifier.fillMaxWidth(),
+            { onApply(pick, endsAt) }, Modifier.fillMaxWidth(),
         )
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             if (anyResting) QuietButton("Free them", onFree, color = c.onSurfaceVariant) else Spacer(Modifier)
             QuietButton("Cancel", onCancel, color = c.onSurfaceVariant)
         }
+    }
+    if (picking) {
+        DayPicker(
+            onPick = { d -> date = d; span = Span.DATE; picking = false },
+            onCancel = { picking = false },
+        )
+    }
+}
+
+/** How long a lock lasts. A date means it ends as that day begins. */
+internal enum class Span(val label: String, val days: Long) {
+    FOR_GOOD("For good", 0), DAY("1 day", 1), WEEK("1 week", 7), TWO_WEEKS("2 weeks", 14), MONTH("1 month", 30), DATE("A date", -1);
+
+    fun endsAt(now: Long, date: java.time.LocalDate?): Long = when {
+        this == FOR_GOOD -> 0L
+        this == DATE -> date?.atStartOfDay(java.time.ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: 0L
+        else -> now + days * 86_400_000L
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun DayPicker(onPick: (java.time.LocalDate) -> Unit, onCancel: () -> Unit) {
+    val tomorrow = java.time.LocalDate.now().plusDays(1)
+    val utc = java.time.ZoneOffset.UTC
+    val state = androidx.compose.material3.rememberDatePickerState(
+        initialSelectedDateMillis = tomorrow.plusDays(6).atStartOfDay(utc).toInstant().toEpochMilli(),
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) =
+                !java.time.Instant.ofEpochMilli(utcTimeMillis).atZone(utc).toLocalDate().isBefore(tomorrow)
+            override fun isSelectableYear(year: Int) = year >= tomorrow.year
+        },
+    )
+    androidx.compose.material3.DatePickerDialog(
+        onDismissRequest = onCancel,
+        confirmButton = {
+            QuietButton("Until this day", {
+                state.selectedDateMillis?.let { onPick(java.time.Instant.ofEpochMilli(it).atZone(utc).toLocalDate()) }
+            })
+        },
+        dismissButton = { QuietButton("Cancel", onCancel, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+    ) {
+        androidx.compose.material3.DatePicker(state, showModeToggle = false)
     }
 }
 
@@ -312,6 +384,7 @@ private fun AppRow(
     app: AppEntry,
     on: Boolean,
     lock: AppLock?,
+    endsAt: Long,
     apps: InstalledApps,
     choosing: Boolean,
     chosen: Boolean,
@@ -333,13 +406,14 @@ private fun AppRow(
         Column(Modifier.weight(1f)) {
             Text(app.label, style = MaterialTheme.typography.bodyLarge, color = c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (lock != null) {
+                val how = when (lock) {
+                    AppLock.REST -> "resting"
+                    AppLock.KNOWN -> "locked with my PIN"
+                    AppLock.HIDDEN -> "locked with an unknown PIN"
+                    AppLock.CLOSED -> "closed"
+                }
                 Text(
-                    when (lock) {
-                        AppLock.REST -> "resting"
-                        AppLock.KNOWN -> "locked with my PIN"
-                        AppLock.HIDDEN -> "locked with an unknown PIN"
-                        AppLock.CLOSED -> "closed"
-                    },
+                    if (endsAt > 0) "$how until ${untilText(endsAt)}" else how,
                     style = MaterialTheme.typography.labelSmall,
                     color = if (lock == AppLock.CLOSED) c.tertiary else c.onSurfaceVariant,
                 )

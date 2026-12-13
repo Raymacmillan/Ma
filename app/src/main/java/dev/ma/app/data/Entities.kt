@@ -17,6 +17,8 @@ data class BlockedApp(
     val addedAt: Long = System.currentTimeMillis(),
     /** How the app can be opened again, see [AppLock]. */
     @ColumnInfo(defaultValue = "REST") val lock: String = AppLock.REST.name,
+    /** When the lock ends and the app is free again. 0 means it lasts until the person frees it. */
+    @ColumnInfo(defaultValue = "0") val endsAt: Long = 0,
 ) {
     val appLock: AppLock get() = AppLock.from(lock)
 }
@@ -81,6 +83,9 @@ interface BlockDao {
     @Query("DELETE FROM blocked_apps WHERE packageName IN (:pkgs)")
     suspend fun deleteApps(pkgs: List<String>)
 
+    @Query("DELETE FROM blocked_apps WHERE endsAt > 0 AND endsAt <= :now")
+    suspend fun deleteEndedApps(now: Long): Int
+
     @Query("DELETE FROM blocked_apps WHERE packageName = :pkg")
     suspend fun deleteApp(pkg: String)
 
@@ -117,7 +122,7 @@ interface BlockDao {
         BlockedApp::class, BlockedSite::class, DeniedInstall::class, Veiled::class,
         dev.ma.app.path.Habit::class, dev.ma.app.path.HabitEvent::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class MaDatabase : RoomDatabase() {
@@ -138,5 +143,12 @@ val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
 val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE blocked_apps ADD COLUMN lock TEXT NOT NULL DEFAULT 'REST'")
+    }
+}
+
+/** 4 to 5: a lock can end on a set date. Every lock already made lasts, as before. */
+val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE blocked_apps ADD COLUMN endsAt INTEGER NOT NULL DEFAULT 0")
     }
 }
