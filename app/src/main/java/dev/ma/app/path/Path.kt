@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Calendar
 
 class Path(private val dao: PathDao, scope: CoroutineScope) {
@@ -58,6 +60,25 @@ class Path(private val dao: PathDao, scope: CoroutineScope) {
 
     suspend fun log(h: Habit, type: EventType, note: String = "", halt: Int = 0) {
         dao.add(HabitEvent(habitId = h.id, type = type.name, at = System.currentTimeMillis(), note = note.trim(), halt = halt))
+    }
+
+    /** Marks [day] kept or not. One mark a day, however many times it is tapped. */
+    suspend fun setKept(h: Habit, day: LocalDate, kept: Boolean) {
+        val zone = ZoneId.systemDefault()
+        val from = day.atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        dao.clearCheckins(h.id, from, to)
+        if (!kept) return
+        val now = System.currentTimeMillis()
+        val at = if (now in from until to) now else from + Habit.DAY / 2
+        dao.add(HabitEvent(habitId = h.id, type = EventType.CHECKIN.name, at = at))
+    }
+
+    /** True when every path has been kept today. */
+    suspend fun allKeptToday(count: Int): Boolean {
+        if (count == 0) return true
+        val from = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return dao.keptSince(from) >= count
     }
 
     suspend fun remove(h: Habit) {

@@ -49,6 +49,7 @@ import dev.ma.app.graph
 import dev.ma.app.path.Habit
 import dev.ma.app.path.Milestones
 import dev.ma.app.path.PathAlarm
+import dev.ma.app.path.Record
 import dev.ma.app.ui.components.Hairline
 import dev.ma.app.ui.components.PillButton
 import dev.ma.app.ui.components.QuietButton
@@ -231,6 +232,11 @@ private fun HabitCard(h: Habit, now: Long, onOpen: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             ThreadToSeal(h, now, next)
         }
+        val g = LocalContext.current.graph
+        val events by remember(h.id) { g.path.events(h.id) }.collectAsStateWithLifecycle(emptyList())
+        val record = remember(events, now / 60_000) { Record.of(h, events, now) }
+        Spacer(Modifier.height(16.dp))
+        WeekStrip(record)
     }
 }
 

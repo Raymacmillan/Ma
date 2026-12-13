@@ -58,6 +58,8 @@ import dev.ma.app.path.Milestone
 import dev.ma.app.path.Milestones
 import dev.ma.app.path.Path
 import dev.ma.app.path.PathAlarm
+import dev.ma.app.path.DayMark
+import dev.ma.app.path.Record
 import dev.ma.app.ui.components.Chip
 import dev.ma.app.ui.components.MedalSeal
 import dev.ma.app.ui.components.OutlineButton
@@ -120,12 +122,13 @@ fun HabitDetail(h: Habit, now: Long, nav: PathNav) {
         Spacer(Modifier.height(28.dp))
         PillButton("Ride an urge", { nav.stage = PathStage.Wave(h.id) }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
-        val kept = Path.checkedInToday(events, now)
-        if (kept) {
+        val record = remember(events, now / 60_000) { Record.of(h, events, now) }
+        if (record.mark(record.today) == DayMark.KEPT) {
             Text("Today is kept.", style = MaterialTheme.typography.labelLarge, color = c.secondary,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp))
         } else {
-            OutlineButton("I keep today", { scope.launch { g.path.log(h, EventType.CHECKIN) } }, Modifier.fillMaxWidth())
+            OutlineButton("I keep today", { scope.launch { g.path.setKept(h, record.today, true); PathAlarm.schedule(context) } },
+                Modifier.fillMaxWidth())
         }
         if (safety) {
             Spacer(Modifier.height(10.dp))
@@ -156,13 +159,15 @@ fun HabitDetail(h: Habit, now: Long, nav: PathNav) {
             }
         }
 
-        SectionLabel("Twelve weeks")
-        Calendar(h, events, now)
+        SectionLabel("Record")
+        RecordStats(record)
+        Spacer(Modifier.height(24.dp))
+        MonthRecord(record) { day, kept -> scope.launch { g.path.setKept(h, day, kept) } }
 
         SectionLabel("So far")
         Row(Modifier.fillMaxWidth()) {
             Stat("longest", "${(h.bestMs(now) / Habit.DAY)}", Modifier.weight(1f))
-            Stat("days kept", "${h.totalKeptMs(now) / Habit.DAY}", Modifier.weight(1f))
+            Stat(if (safety) "days stayed" else "days away", "${h.totalKeptMs(now) / Habit.DAY}", Modifier.weight(1f))
             Stat("urges ridden", "${events.count { it.eventType == EventType.URGE }}", Modifier.weight(1f))
             Stat("fresh starts", "${h.beginnings}", Modifier.weight(1f))
         }
@@ -237,35 +242,6 @@ private fun Patterns(events: List<HabitEvent>) {
         "Hard moments often come when you are " + counts.joinToString(", ") { "${it.first} (${it.second})" } + ".",
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-/** Eighty four days as small stones: ink for a day kept, an open ring for a fresh start. */
-@Composable
-private fun Calendar(h: Habit, events: List<HabitEvent>, now: Long) {
-    val c = MaterialTheme.colorScheme
-    val lapseDays = events.filter { it.eventType == EventType.LAPSE }.map { Path.dayKey(it.at) }.toSet()
-    val from = Path.dayKey(if (h.since > 0) h.since else h.createdAt)
-    val today = Path.dayKey(now)
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        for (row in 0 until 6) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                for (col in 0 until 14) {
-                    val back = 83 - (row * 14 + col)
-                    val ms = now - back * Habit.DAY
-                    val key = Path.dayKey(ms)
-                    val dot = Modifier.size(12.dp).clip(CircleShape)
-                    Box(
-                        when {
-                            key < from -> dot.background(c.outlineVariant.copy(alpha = 0.5f))
-                            key in lapseDays -> dot.border(1.2.dp, c.onSurfaceVariant, CircleShape)
-                            key == today -> dot.border(1.5.dp, c.primary, CircleShape)
-                            else -> dot.background(c.primary)
-                        }
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable

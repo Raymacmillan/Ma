@@ -1,20 +1,20 @@
 # 間 Ma
 
-The pause between things. A quiet blocker for apps, sites and installs, made for one Xiaomi phone.
+The pause between things. A quiet blocker for apps, sites and installs, made on a Xiaomi phone, for any Android phone from Android 8 up.
 
 ## What it does
 
 | Tab | Kanji | Purpose |
 |---|---|---|
-| Path | 道 | Habit tracker for hard addictions: day count, metal seals at milestones, urge surfing, slip recovery, a safety plan and crisis help. |
+| Path | 道 | Habit tracker for hard addictions: day count, a daily record of kept and missed days with streaks, metal seals at milestones, urge surfing, slip recovery, a safety plan and crisis help. |
 | Apps | 器 | Search or scroll your apps, tap to let one rest. Opening it shows a calm screen with a verse. |
 | Sites | 門 | Type `youtube` or `youtube.com`. Ma checks the site exists, shows its icon and name, and closes the door. |
-| Installs | 関 | Name apps that should stay outside. Stores and the installer are covered; if one slips in, Ma asks Android to remove it. |
+| Installs | 関 | Name apps that should stay outside. On a store's install page for one of them, Ma steps back once; searching and browsing the store stay free. If one slips in, Ma asks Android to remove it. |
 | Seal | 印 | A PIN that guards opening anything again. Write your own, or seal with a hidden random one. |
 
 ## How it works
 
-- **Guard** (`guard/GuardService.kt`): an AccessibilityService. It watches which app is in front, reads the address bar of common browsers, and reads store pages for refused names. It draws its overlay as `TYPE_ACCESSIBILITY_OVERLAY`.
+- **Guard** (`guard/GuardService.kt`): an AccessibilityService. It watches which app is in front and reads store install pages for refused names. Browsers are never touched: closed sites are refused in DNS by the shield, so they simply fail to load and the browser stays usable. It draws its overlay as `TYPE_ACCESSIBILITY_OVERLAY`.
 - **Shield** (`shield/ShieldVpnService.kt`): a local VPN that carries only DNS. Blocked names get NXDOMAIN; everything else goes to your network's own resolver. Web traffic never enters the tunnel.
 - **Seal** (`security/PinVault.kt`): PBKDF2-HMAC-SHA256, 210,000 rounds, random salt, hash encrypted with an Android Keystore key. Five free tries, then growing pauses. If the PIN is lost, "Ask for the key" opens the seal after 6, 24 or 72 hours.
 - **Veil** (`data/Veil.kt`): explicit apps, sites and installs can be blocked without ever being shown again. Only an HMAC-SHA256 fingerprint is stored (random key in the no-backup folder), so no list can reveal them. The block screen says only "Not here." and offers no way through. Lift a veil in Seal by typing the exact name.
@@ -24,12 +24,13 @@ The pause between things. A quiet blocker for apps, sites and installs, made for
 - **A quiet web**: sends the shield's DNS questions to Cloudflare's family resolver (1.1.1.3), which answers 0.0.0.0 for adult and malware domains. Looking up a site first asks that resolver; if it is flagged, Ma veils it at once and shows only "Closed, and out of sight." Nothing about it is fetched, named or described.
 - **Path, without categories**: a path has the person's own name for it (a poetic line or private key), a sign from nature (道 月 山 水 灯 竹 松 石 風 空 朝 雪) and a mode: "Days away from it" (a slip restarts the run) or "Days I stay" (hard days are noted, never reset, help is one tap away). Nothing on screen says what it is about.
 - **Icon**: 間 drawn from Zen Old Mincho, the gate in ink and the sun inside it in vermilion. Ma means the space between: the pause between an urge and what you do.
+- **Record** (`path/Record.kt`): "I keep today" marks a day. A month calendar shows every day as kept, not kept or began again; past days can be marked if forgotten. Streak, best run, totals and the last 30 days. The evening reminder stays silent once every path is kept.
 - **Path** (`path/`): based on relapse prevention research. A slip resets only the current run: seals (earned by the longest run), total days kept and the longest run stay, to avoid the shame spiral that turns a lapse into a relapse. Urge surfing with paced breathing (in 4, out 6), HALT tagging (hungry, angry, lonely, tired) that surfaces patterns, if-then plans, and for suicidal thoughts a personal safety plan, saved contacts, 112 and findahelpline.com. Seals: bronze 1, 3, 7 days; silver 14, 30, 60; gold 90, 180, 365; jade every year after. Notifications never name the habit.
 - **Data**: Room (SQLite) and DataStore, all on the phone. No accounts, no server, no analytics. Backups are disabled.
 
 ## Install on the phone
 
-1. Send `Ma-1.4.apk` to yourself on WhatsApp **as a Document** (or Telegram, or Google Drive).
+1. Send `Ma-1.5.apk` to yourself on WhatsApp **as a Document** (or Telegram, or Google Drive).
 2. Tap it on the phone, allow "install unknown apps" for WhatsApp, then Install. If Play Protect warns, choose More details, Install anyway.
 3. Open Ma and follow the setup checklist. For the Accessibility switch, if it is grey: Settings, Apps, Ma, the three dots at the top, **Allow restricted settings**.
 

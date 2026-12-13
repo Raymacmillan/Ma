@@ -76,7 +76,8 @@ object PathAlarm {
         } else if (settings.reminderOn && habits.isNotEmpty()) {
             val c = Calendar.getInstance()
             val mins = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
-            if (kotlin.math.abs(mins - settings.reminderMinute) <= 90) {
+            // A day already kept on every path needs no nudge.
+            if (kotlin.math.abs(mins - settings.reminderMinute) <= 90 && !g.path.allKeptToday(habits.size)) {
                 notify(context, 2, "The day is closing.", "Take a breath and mark it in Ma.")
             }
         }

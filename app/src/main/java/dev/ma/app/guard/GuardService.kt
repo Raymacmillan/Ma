@@ -13,10 +13,10 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import dev.ma.app.Graph
 import dev.ma.app.graph
-import dev.ma.app.sites.Domains
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -25,8 +25,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Watches which app is in front. Blocked apps, blocked sites in a browser's address
- * bar, and refused installs all bring up the same quiet overlay.
+ * Watches which app is in front. A blocked app brings up the quiet overlay. Sites are
+ * closed by the DNS shield, and refused installs are turned back in the store.
  */
 class GuardService : AccessibilityService() {
 
@@ -37,6 +37,7 @@ class GuardService : AccessibilityService() {
     private val allowances = HashMap<String, Long>()
     private var foreground: String? = null
     private var lastInspect = 0L
+    private var lastTurn = 0L
     private var keyboards: Set<String> = emptySet()
 
     override fun onServiceConnected() {
@@ -76,7 +77,6 @@ class GuardService : AccessibilityService() {
             }
         }
         scope.launch { g.rules.veiled.drop(1).collect { foreground?.let { evaluate(it); inspect(it, force = true) } } }
-        scope.launch { g.rules.blockedDomains.drop(1).collect { foreground?.let { inspect(it, force = true) } } }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
@@ -122,29 +122,31 @@ class GuardService : AccessibilityService() {
         }
     }
 
+    /**
+     * Stores and install screens. Browsers are never touched: the quiet web closes sites
+     * in DNS, so a closed site simply fails to load and the browser stays free to use.
+     * A refused install is met by stepping back once, never by a wall: the store stays
+     * open for everything else.
+     */
     private fun inspect(pkg: String, force: Boolean) {
-        val browser = Browsers.isBrowser(pkg)
-        val installer = pkg in Installers.packages
-        if (!browser && !installer) return
+        if (pkg !in Installers.packages) return
         val now = SystemClock.uptimeMillis()
         if (!force && now - lastInspect < 350) return
+        if (now - lastTurn < 1_200) return
         lastInspect = now
         val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
+        val dm = resources.displayMetrics
+        val titles = Installers.installTitles(root, dm.widthPixels, dm.heightPixels, pkg in Installers.dialogs) ?: return
+        if (titles.isEmpty()) return
+        val veiled = g.rules.installVeil(titles.joinToString("\n")) != null
+        val denied = !allowed(Block.INSTALLS) && g.rules.denied.value.any { Installers.names(titles, it.key) }
+        if (veiled || denied) turnBack()
+    }
 
-        if (browser) {
-            val host = Browsers.host(root, pkg) ?: return
-            g.rules.siteVeil(host)?.let { overlay.show(Block.Veiled(it, pkg)); return }
-            val rule = Domains.matchOf(host, g.rules.blockedDomains.value) ?: return
-            if (!allowed("site:$rule")) overlay.show(Block.Site(host, rule, pkg))
-        } else {
-            val text = Installers.screenText(root)
-            g.rules.installVeil(text)?.let { overlay.show(Block.Veiled(it, pkg)); return }
-            if (allowed(Block.INSTALLS)) return
-            val denied = g.rules.denied.value
-            if (denied.isEmpty()) return
-            val hit = denied.firstOrNull { it.key in text } ?: return
-            overlay.show(Block.Install(hit.label, pkg))
-        }
+    private fun turnBack() {
+        lastTurn = SystemClock.uptimeMillis()
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        main.post { runCatching { Toast.makeText(this, "Not this one.", Toast.LENGTH_SHORT).show() } }
     }
 
     private fun allowed(key: String): Boolean {

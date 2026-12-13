@@ -93,6 +93,12 @@ interface PathDao {
     fun events(id: Long): Flow<List<HabitEvent>>
 
     @Upsert suspend fun add(e: HabitEvent): Long
+
+    @Query("DELETE FROM habit_events WHERE habitId = :id AND type = 'CHECKIN' AND at >= :from AND at < :to")
+    suspend fun clearCheckins(id: Long, from: Long, to: Long)
+
+    @Query("SELECT COUNT(DISTINCT habitId) FROM habit_events WHERE type = 'CHECKIN' AND at >= :from")
+    suspend fun keptSince(from: Long): Int
 }
 
 /**

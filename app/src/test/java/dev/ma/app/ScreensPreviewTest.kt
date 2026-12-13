@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ma.app.content.Verses
@@ -131,5 +133,33 @@ class ScreensPreviewTest {
         dev.ma.app.ui.screens.SealScreen(dev.ma.app.ui.components.SealGate(g.vault) { true },
             Settings(setupSeen = true, pinHash = "x", pinMode = dev.ma.app.data.PinMode.HIDDEN,
                 firmUntil = System.currentTimeMillis() + 5 * 3_600_000L, knownPinSet = true)) {}
+    }
+
+    private val record get() = run {
+        val today = java.time.LocalDate.now()
+        val missed = setOf(3L, 9L, 10L, 17L)
+        dev.ma.app.path.Record(
+            first = today.minusDays(24), today = today,
+            kept = (1L..24L).filter { it !in missed && it != 12L }.map { today.minusDays(it) }.toSet(),
+            slips = setOf(today.minusDays(12)),
+        )
+    }
+
+    @Test fun record() = shot("path_record_washi", ThemeMode.LIGHT) {
+        androidx.compose.foundation.layout.Column(Modifier.padding(24.dp)) {
+            dev.ma.app.ui.screens.path.WeekStrip(record)
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(16.dp))
+            dev.ma.app.ui.screens.path.RecordStats(record)
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(12.dp))
+            dev.ma.app.ui.screens.path.MonthRecord(record) { _, _ -> }
+        }
+    }
+
+    @Test fun recordNight() = shot("path_record_sumi", ThemeMode.DARK) {
+        androidx.compose.foundation.layout.Column(Modifier.padding(24.dp)) {
+            dev.ma.app.ui.screens.path.RecordStats(record)
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(12.dp))
+            dev.ma.app.ui.screens.path.MonthRecord(record) { _, _ -> }
+        }
     }
 }
