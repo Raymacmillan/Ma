@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Ma</string>
     <string name="guard_label">Ma guard</string>
-    <string name="guard_description">Ma watches which app is open, and the address shown in your browser, so it can rest the apps and sites you chose. It also notices when a store shows an app you decided to keep out. Nothing it sees is stored or sent anywhere.</string>
+    <string name="guard_description">Ma watches which app is open so it can rest the apps you chose. It also notices when a store shows an app you decided to keep out, and when Ma itself is about to be removed while it keeps itself in place. Nothing it sees is stored or sent anywhere.</string>
     <string name="channel_shield">Site shield</string>
     <string name="channel_path">Path: seals and evening check-in</string>
     <string name="shield_notice_title">The shield is awake</string>

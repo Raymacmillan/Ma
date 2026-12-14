@@ -40,6 +40,8 @@ data class Settings(
     val hiddenPinSet: Boolean = false,
     /** Until this moment nothing can be opened or loosened, not even with the seal. */
     val firmUntil: Long = 0,
+    /** Ma refuses to be uninstalled, stopped or cleared until this is turned off behind the seal. */
+    val selfGuard: Boolean = false,
 ) {
     fun firm(now: Long = System.currentTimeMillis()): Boolean = firmUntil > now
 
@@ -70,6 +72,7 @@ class SettingsStore(context: Context) {
             knownPinSet = p[stringPreferencesKey("known_pin_hash")] != null,
             hiddenPinSet = p[stringPreferencesKey("hidden_pin_hash")] != null,
             firmUntil = p[FIRM_UNTIL] ?: 0L,
+            selfGuard = p[SELF_GUARD] ?: false,
         )
     }
 
@@ -98,5 +101,6 @@ class SettingsStore(context: Context) {
         val REMINDER_ON = booleanPreferencesKey("reminder_on")
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
         val FIRM_UNTIL = longPreferencesKey("firm_until")
+        val SELF_GUARD = booleanPreferencesKey("self_guard")
     }
 }

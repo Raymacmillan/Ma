@@ -280,6 +280,7 @@ private fun Overview(
                 if (next) apply() else seal.guard(apply)
             },
         )
+        KeepInPlace(seal, settings)
         QuietButton("Open the setup checklist", onOpenSetup, Modifier.offset(x = (-10).dp))
 
         val veiledCount by g.rules.veiledCount.collectAsStateWithLifecycle()
@@ -406,5 +407,60 @@ private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 4.dp)) {
         Stone(selected, size = 14.dp)
         QuietButton(label, onClick, color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Ma keeps itself in place: it cannot be uninstalled, stopped or cleared, and its guard
+ * cannot be switched off. Turning it on is free. Turning it off asks for the seal.
+ */
+@Composable
+private fun KeepInPlace(seal: SealGate, settings: Settings) {
+    val context = LocalContext.current
+    val g = context.graph
+    val scope = rememberCoroutineScope()
+    val c = MaterialTheme.colorScheme
+    var admin by remember { mutableStateOf(dev.ma.app.guard.SelfGuard.isAdmin(context)) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) {
+        admin = dev.ma.app.guard.SelfGuard.isAdmin(context)
+        scope.launch { g.settings.edit { it[SettingsStore.SELF_GUARD] = true } }
+    }
+    StoneRow(
+        "Keep Ma in place",
+        "Ma cannot be uninstalled, stopped or cleared, and its guard cannot be switched off. " +
+            "Turning this off asks for the seal.",
+        settings.selfGuard,
+        onToggle = {
+            if (!settings.selfGuard) {
+                if (settings.hasPin) runCatching { ask.launch(dev.ma.app.guard.SelfGuard.askIntent(context)) }
+            } else {
+                seal.guard {
+                    scope.launch {
+                        g.settings.edit { it[SettingsStore.SELF_GUARD] = false }
+                        dev.ma.app.guard.SelfGuard.release(context)
+                        admin = false
+                    }
+                }
+            }
+        },
+    )
+    when {
+        !settings.selfGuard && !settings.hasPin -> Text(
+            "Set a seal first. Without one, this could be turned off in a moment.",
+            style = MaterialTheme.typography.bodySmall, color = c.tertiary,
+        )
+        !settings.selfGuard -> Text(
+            "Give Ma its autostart and battery settings first: while this is on, Ma's own settings page stays closed.",
+            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+        )
+        !admin -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Android's uninstall lock is off, so only the guard keeps Ma in place.",
+                style = MaterialTheme.typography.bodySmall, color = c.tertiary, modifier = Modifier.weight(1f))
+            QuietButton("Turn it on", { runCatching { ask.launch(dev.ma.app.guard.SelfGuard.askIntent(context)) } })
+        }
+        else -> Text("Held in place, by Android and by the guard.",
+            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
     }
 }

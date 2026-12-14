@@ -39,6 +39,10 @@ class GuardService : AccessibilityService() {
     private var lastInspect = 0L
     private var lastTurn = 0L
     private var firmUntil = 0L
+    private var selfGuard = false
+    private var lastProtect = 0L
+    private var launchers: Set<String> = emptySet()
+    private val ownDescription by lazy { getString(dev.ma.app.R.string.guard_description).lowercase().take(48) }
     private val wake = Runnable { freeEnded() }
     private var keyboards: Set<String> = emptySet()
 
@@ -55,6 +59,11 @@ class GuardService : AccessibilityService() {
             IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") },
             ContextCompat.RECEIVER_EXPORTED,
         )
+        launchers = runCatching {
+            packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+                .map { it.activityInfo.packageName }.toSet()
+        }.getOrDefault(emptySet())
+        scope.launch { g.settings.flow.map { it.selfGuard }.distinctUntilChanged().collect { selfGuard = it } }
         scope.launch { g.settings.flow.map { it.firmUntil }.distinctUntilChanged().collect { firmUntil = it; freeEnded() } }
         // Wake when the next timed lock ends, so an app open at that moment is let go.
         scope.launch { g.rules.appEnds.collect { freeEnded() } }
@@ -97,12 +106,14 @@ class GuardService : AccessibilityService() {
                     }
                     return
                 }
+                protect(pkg, force = true)
                 if (pkg in IGNORED || pkg in keyboards) return
                 foreground = pkg
                 evaluate(pkg)
                 inspect(pkg, force = true)
             }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                protect(pkg, force = false)
                 if (pkg == foreground) inspect(pkg, force = false)
             }
         }
@@ -151,10 +162,35 @@ class GuardService : AccessibilityService() {
         if (veiled || denied) turnBack()
     }
 
-    private fun turnBack() {
+    private fun turnBack(note: String = "Not this one.") {
         lastTurn = SystemClock.uptimeMillis()
         performGlobalAction(GLOBAL_ACTION_BACK)
-        main.post { runCatching { Toast.makeText(this, "Not this one.", Toast.LENGTH_SHORT).show() } }
+        main.post { runCatching { Toast.makeText(this, note, Toast.LENGTH_SHORT).show() } }
+    }
+
+    /**
+     * While Ma keeps itself in place, any screen that would uninstall, stop, clear or switch
+     * it off is turned back. Only the seal, inside Ma, lets it go.
+     */
+    private fun protect(pkg: String, force: Boolean) {
+        if (!selfGuard) return
+        val where = when (pkg) {
+            in Installers.dialogs -> SelfGuard.Where.DIALOG
+            in SelfGuard.settings -> SelfGuard.Where.SETTINGS
+            in launchers -> SelfGuard.Where.LAUNCHER
+            else -> return
+        }
+        val now = SystemClock.uptimeMillis()
+        if (!force && now - lastProtect < 300) return
+        if (now - lastTurn < 900) return
+        lastProtect = now
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
+        if (root.packageName?.toString() != pkg) return
+        val lines = SelfGuard.lines(root)
+        val label = runCatching { applicationInfo.loadLabel(packageManager).toString() }.getOrDefault("Ma")
+        if (SelfGuard.threatens(where, lines, label, resources.displayMetrics.heightPixels, ownDescription)) {
+            turnBack("Ma stays in place. Free it from inside Ma, under Seal.")
+        }
     }
 
     /** A timed lock whose day has come. Holding firm keeps it shut a little longer. */
