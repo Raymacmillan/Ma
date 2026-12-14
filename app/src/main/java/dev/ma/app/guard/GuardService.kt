@@ -44,6 +44,10 @@ class GuardService : AccessibilityService() {
     private var launchers: Set<String> = emptySet()
     private val ownDescription by lazy { getString(dev.ma.app.R.string.guard_description).lowercase().take(48) }
     private val wake = Runnable { freeEnded() }
+    // A screen still settling is read again once it stops changing, so its last state is never missed.
+    private val lateInspect = Runnable { foreground?.let { inspect(it, force = true) } }
+    private var protectPkg: String? = null
+    private val lateProtect = Runnable { protectPkg?.let { protect(it, force = true) } }
     private var keyboards: Set<String> = emptySet()
 
     override fun onServiceConnected() {
@@ -124,6 +128,11 @@ class GuardService : AccessibilityService() {
             overlay.show(Block.Veiled("app", pkg))
             return
         }
+        // An app kept outside that got in anyway stays shut, and Android is asked to remove it.
+        g.rules.deniedPackages.value[pkg]?.let { label ->
+            overlay.show(Block.App(pkg, label, dev.ma.app.data.AppLock.CLOSED))
+            return
+        }
         val closed = g.rules.lockOf(pkg) == dev.ma.app.data.AppLock.CLOSED
         val ended = ended(pkg)
         if (ended) freeEnded()
@@ -150,15 +159,20 @@ class GuardService : AccessibilityService() {
     private fun inspect(pkg: String, force: Boolean) {
         if (pkg !in Installers.packages) return
         val now = SystemClock.uptimeMillis()
-        if (!force && now - lastInspect < 350) return
+        if (!force && now - lastInspect < 350) {
+            main.removeCallbacks(lateInspect)
+            main.postDelayed(lateInspect, 400)
+            return
+        }
         if (now - lastTurn < 1_200) return
         lastInspect = now
         val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
+        if (root.packageName?.toString() != pkg) return
         val dm = resources.displayMetrics
         val titles = Installers.installTitles(root, dm.widthPixels, dm.heightPixels, pkg in Installers.dialogs) ?: return
         if (titles.isEmpty()) return
         val veiled = g.rules.installVeil(titles.joinToString("\n")) != null
-        val denied = !allowed(Block.INSTALLS) && g.rules.denied.value.any { Installers.names(titles, it.key) }
+        val denied = !allowed(Block.INSTALLS) && g.rules.denied.value.any { Installers.names(titles, it.key, it.storeName) }
         if (veiled || denied) turnBack()
     }
 
@@ -181,7 +195,12 @@ class GuardService : AccessibilityService() {
             else -> return
         }
         val now = SystemClock.uptimeMillis()
-        if (!force && now - lastProtect < 300) return
+        if (!force && now - lastProtect < 300) {
+            protectPkg = pkg
+            main.removeCallbacks(lateProtect)
+            main.postDelayed(lateProtect, 350)
+            return
+        }
         if (now - lastTurn < 900) return
         lastProtect = now
         val root = runCatching { rootInActiveWindow }.getOrNull() ?: return

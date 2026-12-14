@@ -9,7 +9,7 @@ The pause between things. A quiet blocker for apps, sites and installs, made on 
 | Path | 道 | Habit tracker for hard addictions: day count, a daily record of kept and missed days with streaks, metal seals at milestones, urge surfing, slip recovery, a safety plan and crisis help. |
 | Apps | 器 | Search or scroll your apps, tap to let one rest. Opening it shows a calm screen with a verse. |
 | Sites | 門 | Type `youtube` or `youtube.com`. Ma checks the site exists, shows its icon and name, and closes the door. |
-| Installs | 関 | Name apps that should stay outside. On a store's install page for one of them, Ma steps back once; searching and browsing the store stay free. If one slips in, Ma asks Android to remove it. |
+| Installs | 関 | Search Google Play inside Ma and choose apps by their icon, so they are kept by their exact id, not a typed name. On a store's install page for one of them, Ma steps back once; searching and browsing the store stay free. If one gets in anyway it stays closed and Ma asks Android to remove it. |
 | Seal | 印 | A PIN that guards opening anything again. Write your own, or seal with a hidden random one. |
 
 ## How it works
@@ -32,7 +32,7 @@ The pause between things. A quiet blocker for apps, sites and installs, made on 
 
 ## Install on the phone
 
-1. Send `Ma-1.7.apk` to yourself on WhatsApp **as a Document** (or Telegram, or Google Drive).
+1. Send `Ma-1.8.apk` to yourself on WhatsApp **as a Document** (or Telegram, or Google Drive).
 2. Tap it on the phone, allow "install unknown apps" for WhatsApp, then Install. If Play Protect warns, choose More details, Install anyway.
 3. Open Ma and follow the setup checklist. For the Accessibility switch, if it is grey: Settings, Apps, Ma, the three dots at the top, **Allow restricted settings**.
 

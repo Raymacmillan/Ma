@@ -42,23 +42,48 @@ object Installers {
         root ?: return null
         val seen = gather(root, 420)
         val buttons = seen.filter { it.text in INSTALL_WORDS }.map { buttonBox(it) }
-        val primary = if (dialog) buttons else buttons.filter { it.width() >= screenW * 0.4f }
+        val primary = if (dialog) buttons else buttons.filter { it.width() >= screenW * 0.3f }
         if (primary.isEmpty()) return null
         val titles = seen.filter { it.text.isNotEmpty() && it.text !in INSTALL_WORDS }
         if (dialog) return titles.map { it.text }
-        val band = (screenH * 0.30f).toInt()
+        val band = (screenH * 0.45f).toInt()
         return titles.filter { t ->
             primary.any { b -> t.box.centerY() in (b.top - band)..b.bottom }
         }.map { it.text }
     }
 
-    /** True when a title is that name: "tiktok" matches "TikTok - Videos" but not "Apps like TikTok". */
-    fun names(titles: List<String>, key: String): Boolean {
-        val k = key.trim().lowercase()
-        if (k.isEmpty()) return false
+    /**
+     * True when a title is that name: "tiktok" matches "TikTok - Videos" but not "Apps like TikTok".
+     * Spaces and dots are not counted, so "Tik Tok" still finds "TikTok".
+     */
+    fun names(titles: List<String>, key: String, storeName: String? = null): Boolean {
+        val k = squash(key)
+        val full = storeName?.let(::squash)?.takeIf { it.length >= 2 }
+        if (k.length < 2 && full == null) return false
         return titles.any { t ->
-            t.startsWith(k) && (t.length == k.length || !t[k.length].isLetterOrDigit())
+            val s = squash(t)
+            (full != null && s == full) ||
+                (k.length >= 2 && s.startsWith(k) && (s.length == k.length || !s[k.length].isLetterOrDigit() || startsWord(t, key)))
         }
+    }
+
+    /** Lower case with spaces, dots and dashes inside words taken out. */
+    private fun squash(s: String): String {
+        val t = s.trim().lowercase()
+        val sb = StringBuilder()
+        for ((i, ch) in t.withIndex()) {
+            val inside = i > 0 && i < t.length - 1 && t[i - 1].isLetterOrDigit() && t[i + 1].isLetterOrDigit()
+            if (inside && (ch == ' ' || ch == '.' || ch == '-' || ch == '_')) continue
+            sb.append(ch)
+        }
+        return sb.toString()
+    }
+
+    /** "tiktok" at the start of "tiktok lite", followed by a separate word. */
+    private fun startsWord(title: String, key: String): Boolean {
+        val t = title.trim().lowercase()
+        val k = key.trim().lowercase()
+        return t.startsWith(k) && (t.length == k.length || !t[k.length].isLetterOrDigit())
     }
 
     /** A button's text often sits inside a wider clickable frame: measure the frame. */

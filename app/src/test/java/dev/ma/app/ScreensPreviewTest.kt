@@ -168,4 +168,13 @@ class ScreensPreviewTest {
             endsAt = java.time.LocalDate.now().plusDays(9).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()),
             Verses.all[2], hasPin = true, vault = g.vault, onLeave = {}, onAllow = {})
     }
+
+    @Test fun installsSearch() = shot("installs_search_washi", ThemeMode.LIGHT) {
+        dev.ma.app.ui.screens.InstallsScreen(dev.ma.app.ui.components.SealGate(g.vault) { false }, guardOn = true, onOpenSetup = {},
+            preview = "tiktok" to listOf(
+                dev.ma.app.apps.StoreApp("com.zhiliaoapp.musically", "TikTok - Videos, Shop & LIVE", "TikTok Pte. Ltd.", null),
+                dev.ma.app.apps.StoreApp("com.tiktok.lite.go", "TikTok Lite - Faster TikTok", "TikTok Pte. Ltd.", null),
+                dev.ma.app.apps.StoreApp("com.ss.android.tt.creator", "TikTok Studio", "TikTok Pte. Ltd.", null),
+            ))
+    }
 }

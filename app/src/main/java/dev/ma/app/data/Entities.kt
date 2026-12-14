@@ -57,6 +57,10 @@ data class DeniedInstall(
     val label: String,
     val packageName: String?,
     val addedAt: Long = System.currentTimeMillis(),
+    /** The store's icon, when it was chosen from a store search. */
+    val iconUrl: String? = null,
+    /** The full name the store gives it, when chosen from a search. */
+    val storeName: String? = null,
 )
 
 /**
@@ -122,7 +126,7 @@ interface BlockDao {
         BlockedApp::class, BlockedSite::class, DeniedInstall::class, Veiled::class,
         dev.ma.app.path.Habit::class, dev.ma.app.path.HabitEvent::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class MaDatabase : RoomDatabase() {
@@ -150,5 +154,13 @@ val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
 val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE blocked_apps ADD COLUMN endsAt INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** 5 to 6: an app kept outside can remember its store icon and full store name. */
+val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE denied_installs ADD COLUMN iconUrl TEXT")
+        db.execSQL("ALTER TABLE denied_installs ADD COLUMN storeName TEXT")
     }
 }

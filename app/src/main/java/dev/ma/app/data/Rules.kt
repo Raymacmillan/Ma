@@ -20,6 +20,11 @@ class Rules(private val dao: BlockDao, settings: SettingsStore, scope: Coroutine
     val denied: StateFlow<List<DeniedInstall>> =
         dao.denied().stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** Apps kept outside, by their exact id. If one is installed anyway it stays closed. */
+    val deniedPackages: StateFlow<Map<String, String>> =
+        denied.map { list -> list.mapNotNull { d -> d.packageName?.let { it to d.label } }.toMap() }
+            .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
     val blockedPackages: StateFlow<Set<String>> =
         apps.map { list -> list.mapTo(HashSet()) { it.packageName } }
             .stateIn(scope, SharingStarted.Eagerly, emptySet())
@@ -150,10 +155,11 @@ class Rules(private val dao: BlockDao, settings: SettingsStore, scope: Coroutine
         dao.upsertSite(BlockedSite(domain, name, iconUrl))
     suspend fun unblockSite(domain: String) = dao.deleteSite(domain)
 
-    suspend fun deny(label: String, packageName: String?) {
-        val key = label.trim().lowercase()
-        if (key.length < 2) return
-        dao.upsertDenied(DeniedInstall(key, label.trim(), packageName))
+    suspend fun deny(label: String, packageName: String?, iconUrl: String? = null, storeName: String? = null) {
+        // A one-letter name, like X, is kept by its full store name instead.
+        val key = label.trim().lowercase().takeIf { it.length >= 2 }
+            ?: storeName?.trim()?.lowercase()?.takeIf { it.length >= 2 } ?: return
+        dao.upsertDenied(DeniedInstall(key, label.trim(), packageName, iconUrl = iconUrl, storeName = storeName))
     }
     suspend fun allow(key: String) = dao.deleteDenied(key)
 }
