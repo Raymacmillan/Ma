@@ -32,7 +32,7 @@ The pause between things. A quiet blocker for apps, sites and installs, made on 
 
 ## Install on the phone
 
-1. Send `Ma-1.8.apk` to yourself on WhatsApp **as a Document** (or Telegram, or Google Drive).
+1. Send `Ma-1.9.apk` to yourself on WhatsApp **as a Document** (or Telegram, or Google Drive).
 2. Tap it on the phone, allow "install unknown apps" for WhatsApp, then Install. If Play Protect warns, choose More details, Install anyway.
 3. Open Ma and follow the setup checklist. For the Accessibility switch, if it is grey: Settings, Apps, Ma, the three dots at the top, **Allow restricted settings**.
 

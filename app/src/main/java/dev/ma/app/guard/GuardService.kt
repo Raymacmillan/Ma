@@ -6,12 +6,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import dev.ma.app.data.DeniedInstall
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -63,6 +65,7 @@ class GuardService : AccessibilityService() {
             IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") },
             ContextCompat.RECEIVER_EXPORTED,
         )
+        runCatching { packageManager.packageInstaller.registerSessionCallback(sessions, main) }
         launchers = runCatching {
             packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
                 .map { it.activityInfo.packageName }.toSet()
@@ -115,6 +118,9 @@ class GuardService : AccessibilityService() {
                 foreground = pkg
                 evaluate(pkg)
                 inspect(pkg, force = true)
+            }
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> {
+                if (pkg in Installers.packages) clicked(pkg, event)
             }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 protect(pkg, force = false)
@@ -169,11 +175,87 @@ class GuardService : AccessibilityService() {
         val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
         if (root.packageName?.toString() != pkg) return
         val dm = resources.displayMetrics
-        val titles = Installers.installTitles(root, dm.widthPixels, dm.heightPixels, pkg in Installers.dialogs) ?: return
+        val titles = Installers.installTitles(root, dm.widthPixels, dm.heightPixels, pkg in Installers.dialogs)
+        if (titles == null) {
+            StoreSight.note("Watching the store. No install button on screen.")
+            return
+        }
         if (titles.isEmpty()) return
         val veiled = g.rules.installVeil(titles.joinToString("\n")) != null
-        val denied = !allowed(Block.INSTALLS) && g.rules.denied.value.any { Installers.names(titles, it.key, it.storeName) }
-        if (veiled || denied) turnBack()
+        val hit = if (allowed(Block.INSTALLS)) null else g.rules.denied.value.firstOrNull { Installers.names(titles, it.key, it.storeName) }
+        val read = titles.take(2).joinToString(", ") { "\"${it.take(40)}\"" }
+        when {
+            veiled -> { StoreSight.note("Stepped back from a store page.", acted = true); turnBack() }
+            hit != null -> { StoreSight.note("Saw ${hit.label} offered and stepped back.", acted = true); turnBack() }
+            else -> StoreSight.note("Read an install page: $read. Not one you keep out.")
+        }
+    }
+
+    private fun refuses(d: DeniedInstall, pkg: String?, label: String?): Boolean =
+        (pkg != null && d.packageName == pkg) ||
+            (label != null && Installers.names(listOf(label), d.key, d.storeName))
+
+    /** An install button tapped anyway: read the card it sits in, and stop it there. */
+    private fun clicked(pkg: String, event: AccessibilityEvent) {
+        val node = event.source ?: return
+        if (!Installers.isInstall(node)) return
+        val titles = Installers.cardTitles(node)
+        if (titles.isEmpty() || allowed(Block.INSTALLS)) return
+        val veiled = g.rules.installVeil(titles.joinToString("\n")) != null
+        val hit = g.rules.denied.value.firstOrNull { Installers.names(titles, it.key, it.storeName) }
+        if (!veiled && hit == null) return
+        StoreSight.note(if (hit != null) "Stopped ${hit.label} as the install began." else "Stopped an install as it began.", acted = true)
+        stopDownload(pkg)
+    }
+
+    /** Stop a download that has started, then step back out of the store. */
+    private fun stopDownload(store: String) {
+        lastTurn = SystemClock.uptimeMillis()
+        var tries = 0
+        val attempt = object : Runnable {
+            override fun run() {
+                val root = runCatching { rootInActiveWindow }.getOrNull()
+                val cancel = root?.takeIf { it.packageName?.toString() == store }?.let(Installers::cancelControl)
+                if (cancel != null) {
+                    cancel.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                    main.postDelayed({ turnBack() }, 300)
+                } else if (++tries < 6) {
+                    main.postDelayed(this, 350)
+                } else {
+                    turnBack()
+                }
+            }
+        }
+        main.postDelayed(attempt, 250)
+    }
+
+    /** Android's own record of every install in progress, from any store or file. */
+    private val handled = HashSet<Int>()
+    private val refusedPackages = HashSet<String>()
+    private val sessions = object : PackageInstaller.SessionCallback() {
+        override fun onCreated(sessionId: Int) = check(sessionId)
+        override fun onBadgingChanged(sessionId: Int) = check(sessionId)
+        override fun onActiveChanged(sessionId: Int, active: Boolean) = check(sessionId)
+        override fun onProgressChanged(sessionId: Int, progress: Float) = check(sessionId)
+        override fun onFinished(sessionId: Int, success: Boolean) { handled.remove(sessionId) }
+
+        private fun check(id: Int) {
+            if (id in handled || !::g.isInitialized) return
+            val info = runCatching { packageManager.packageInstaller.getSessionInfo(id) }.getOrNull() ?: return
+            val pkg = info.appPackageName
+            val label = info.appLabel?.toString()
+            if (pkg == null && label == null) return
+            if (pkg == packageName) return
+            val veiled = (pkg != null && g.rules.appVeiled(pkg)) || (label != null && g.rules.installVeil(label) != null)
+            val hit = g.rules.denied.value.firstOrNull { refuses(it, pkg, label) }
+            if (!veiled && (hit == null || allowed(Block.INSTALLS))) return
+            handled += id
+            pkg?.let { refusedPackages += it }
+            StoreSight.note(if (hit != null) "Caught ${hit.label} installing and stopped it." else "Caught an install and stopped it.", acted = true)
+            val store = foreground?.takeIf { it in Installers.packages }
+            if (store != null && SystemClock.uptimeMillis() - lastTurn > 1_200) stopDownload(store)
+            else main.post { runCatching { Toast.makeText(this@GuardService, "Not this one. Ma will ask to remove it.", Toast.LENGTH_SHORT).show() } }
+        }
     }
 
     private fun turnBack(note: String = "Not this one.") {
@@ -280,8 +362,8 @@ class GuardService : AccessibilityService() {
             if (veiled) { uninstall(pkg); return }
             if (allowed(Block.INSTALLS)) return
             val label = rawLabel.lowercase()
-            val hit = g.rules.denied.value.any { d ->
-                d.packageName == pkg || d.key == label || (d.key.length >= 3 && d.key in label)
+            val hit = pkg in refusedPackages || g.rules.denied.value.any { d ->
+                refuses(d, pkg, rawLabel) || d.key == label || (d.key.length >= 3 && d.key in label)
             }
             if (!hit) return
             uninstall(pkg)
@@ -304,6 +386,7 @@ class GuardService : AccessibilityService() {
         val app = applicationContext
         if (::g.isInitialized) g.scope.launch { kotlinx.coroutines.delay(2_000); GuardWatch.check(app) }
         runCatching { unregisterReceiver(packageAdded) }
+        runCatching { packageManager.packageInstaller.unregisterSessionCallback(sessions) }
         if (::overlay.isInitialized) overlay.hide()
         main.removeCallbacksAndMessages(null)
         scope.cancel()

@@ -115,6 +115,7 @@ fun InstallsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.onSurfaceVariant,
             )
+            if (guardOn) StoreSightLine()
             Spacer(Modifier.height(16.dp))
             QuietField(name, { name = it }, "Search for an app, like TikTok", Modifier.fillMaxWidth())
             if (name.trim().length >= 2) {
@@ -237,4 +238,25 @@ internal fun StoreIcon(url: String?, size: Int) {
     ) {
         if (url != null) AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize())
     }
+}
+
+/** What the guard last made of a store, so it is plain whether Ma is seeing the store at all. */
+@Composable
+private fun StoreSightLine() {
+    val sight by dev.ma.app.guard.StoreSight.last.collectAsStateWithLifecycle()
+    val text = sight?.let { s ->
+        val mins = ((System.currentTimeMillis() - s.at) / 60_000).toInt()
+        val ago = when {
+            mins < 1 -> "Just now"
+            mins < 60 -> "$mins min ago"
+            else -> "${mins / 60} h ago"
+        }
+        "$ago: ${s.what}"
+    } ?: "Ma has not seen an install page since it last started."
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+        modifier = Modifier.padding(top = 8.dp),
+    )
 }
